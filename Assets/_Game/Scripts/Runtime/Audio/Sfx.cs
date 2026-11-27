@@ -53,7 +53,7 @@ namespace TrickOrFreeze
             {
                 var go = new GameObject("Voice3D_" + i); go.transform.SetParent(transform, false);
                 var a = go.AddComponent<AudioSource>();
-                a.playOnAwake = false; a.spatialBlend = 1; a.rolloffMode = AudioRolloffMode.Logarithmic;
+                a.playOnAwake = false; a.spatialBlend = 1; a.spatialize = true; a.rolloffMode = AudioRolloffMode.Logarithmic;
                 a.minDistance = 1.6f; a.maxDistance = 16f;   // 10-30 用户：声音不要太小。原来 0.5 米起就衰减，3 米外只剩 17%；现在 3 米外还有 53%
                  a.dopplerLevel = 0; a.spread = 40; a.priority = 64;
                 pool[i] = a;
@@ -227,7 +227,7 @@ namespace TrickOrFreeze
                 case GameEventTypes.Spawn: { var t = game.toys.Find(x => x.id == e.id); if (t != null) PlayAt(VoiceOf(t.kind), t.pos, 0.9f); break; }   // 一出现就叫一声：听得出从哪边来
                 case GameEventTypes.BossIn: Play("boss"); break;
                 case GameEventTypes.BossGone: Play("star"); break;
-                // 10-31 删除重复的 Say 音效（HudPresenter 里已经播放过了）
+                case GameEventTypes.Say: Play("say", 0.7f); break; // 恢复字幕提示音（HudPresenter 已不播放，修复双删）
                 case GameEventTypes.LessonOk: Play("ready"); break;
                 case GameEventTypes.Wave: Play("wave"); break;
                 case GameEventTypes.Split: PlayAt("pop", P); PlayAt("voice_ghost", P, 0.7f); break;

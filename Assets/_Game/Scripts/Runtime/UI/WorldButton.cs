@@ -16,27 +16,37 @@ namespace TrickOrFreeze.UI
         public Action onClick;
         public bool interactable = true;
         public float hoverScale = 1.08f;
+        /// <summary>需要连续注视满该时长后才允许捏合点击（0 = 即看即点；游戏内侧边暂停/跳过按钮设为 0.45s 防误触）</summary>
+        public float requireDwellSec = 0f;
 
         bool hovered;
         float hoverK, pressT = 1, dwell;
         Vector3 baseScale;
 
         public bool Hovered => hovered;
+        public bool DwellReady => requireDwellSec <= 0f || dwell >= requireDwellSec;
 
         void Awake() { baseScale = transform.localScale; }
 
-        public void SetHover(bool h) { hovered = h && interactable; }
+        public void SetHover(bool h)
+        {
+            bool next = h && interactable;
+            if (!next) dwell = 0f;
+            hovered = next;
+        }
 
         public void Click()
         {
             if (!interactable) return;
             pressT = 0;
+            dwell = 0f;
             onClick?.Invoke();
         }
 
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
+            if (hovered && interactable) dwell += dt; else dwell = 0f;
             hoverK = Mathf.MoveTowards(hoverK, hovered ? 1 : 0, dt * 7);
             pressT = Mathf.Min(1, pressT + dt * 4);
             // 按下：先压到 0.9 再弹回（阻尼正弦）

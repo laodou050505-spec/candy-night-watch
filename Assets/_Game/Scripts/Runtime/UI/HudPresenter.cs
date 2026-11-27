@@ -146,7 +146,12 @@ namespace TrickOrFreeze
         void Rebuild()
         {
             var keep = screen;
-            foreach (Transform c in transform) Destroy(c.gameObject);
+            var keepCursor = pointer ? pointer.cursor : null;
+            foreach (Transform c in transform)
+            {
+                if (keepCursor && c == keepCursor) continue; // 保护 GazeCursor，防止切换语言时被永久销毁
+                Destroy(c.gameObject);
+            }
             foreach (var g in coverUi) if (g) Destroy(g);
             coverUi.Clear(); popScale.Clear();
             dotImgs.Clear();
@@ -623,9 +628,11 @@ namespace TrickOrFreeze
             candyText = UIKit.Text(top, "Candy", fontTitleEn, "12", 66, UIKit.Gold, new Vector2(580, 24), new Vector2(160, 90), outline: 0.22f);
             // 侧边小按钮（离开、跳过教学），放在左前方，远离桌面
             side = UIKit.Canvas(transform, "UI_Side", Wp(new Vector3(-0.74f, 1.14f, -1.38f)), Wp(eye), new Vector2(300, 260));   // 10-30：从偏 31° 挪到约 25°，不用转身
-            // 10-31 按钮文字应该是"暂停"（ui.pause），不是"已暂停"（ui.paused）
-            ArtButton(side, "Pause", Loc.T("ui.pause"), new Vector2(0, 60), new Vector2(270, 108), btnSecondary, false, 32, () => { Sfx.Instance?.Ui("btn"); loop.paused = true; Show(Screen.Paused); }, Icon("Pause"));
+            // 10-31 按钮文字应该是"暂停"（ui.pause），不是"已暂停"（ui.paused）；游戏内侧边按钮增加 0.45s 注视驻留防误触
+            var pauseBtn = ArtButton(side, "Pause", Loc.T("ui.pause"), new Vector2(0, 60), new Vector2(270, 108), btnSecondary, false, 32, () => { Sfx.Instance?.Ui("btn"); loop.paused = true; Show(Screen.Paused); }, Icon("Pause"));
+            pauseBtn.requireDwellSec = 0.45f;
             skipBtn = ArtButton(side, "Skip", Loc.T("ui.skip"), new Vector2(0, -60), new Vector2(270, 108), btnSecondary, false, 28, () => loop.SkipLesson(), Icon("Play"));
+            skipBtn.requireDwellSec = 0.45f;
             // 字幕彩带 + 教学进度点
             // 字幕彩带：桌面上方、视线略下方（约 -4°），从糖桶上方越过去，不被桌上的东西挡住
             // 10-30 分析：原来字幕在 2 米外、字高 3 厘米，头显里只有 0.8° 视角（舒适阅读要 1.3° 以上），又压在花哨的铁门和庄园上。
@@ -1088,7 +1095,27 @@ namespace TrickOrFreeze
                 musicBarP.rectTransform.sizeDelta = new Vector2(Mathf.Max(8, 380 * GameSettings.Music), 38);
                 sfxBarP.rectTransform.sizeDelta   = new Vector2(Mathf.Max(8, 380 * GameSettings.Sfx),   38);
             }
-            if (pointer && pointer.cursor) pointer.cursor.gameObject.SetActive(GameSettings.GazeDot);
+            // 光标显隐已统一收口至 UIPointer.Update()，不再在此强覆盖导致离开菜单后僵死悬浮
+            UpdateControllerHint(dt);
+        }
+
+        float _ctrlHintT;
+        void UpdateControllerHint(float dt)
+        {
+#if ENABLE_PICO_XR_SDK
+            if (!loop || !loop.IsXR || !subtitle || !subText) return;
+            var pico = loop.picoInput as TrickOrFreeze.Input.PicoInputProvider;
+            if (!pico || !pico.IsControllerMode) { _ctrlHintT = 0f; return; }
+            _ctrlHintT += dt;
+            if (_ctrlHintT >= 1.5f && subDur <= 0f)
+            {
+                subText.text = Loc.IsZh ? "请放下手柄，抬起双手体验裸手互动" : "Set down controllers and raise both hands to play";
+                if (subIcon) subIcon.gameObject.SetActive(false);
+                subBack.color = UIKit.Cream;
+                subText.alpha = 1f;
+                if (!subtitle.gameObject.activeSelf) subtitle.gameObject.SetActive(true);
+            }
+#endif
         }
     }
 
@@ -1112,27 +1139,6 @@ namespace TrickOrFreeze
     public static class Progress
     {
         public static int Unlocked => PlayerPrefs.GetInt("tof_unlocked", 0);
-
-        // 11-05 用户：把游玩记录直接设成“十二夜全部通关”的样子（头显上的发行包不能改存档，只能由游戏启动时写入）。
-        // 只写一次（按版本号记），之后正常游玩产生的记录不会被覆盖；想再套用一次就把 PresetVer 加 1。
-        const int PresetVer = 1;
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void ApplyClearedPreset()
-        {
-            if (PlayerPrefs.GetInt("tof_preset", 0) >= PresetVer) return;
-            int n = NightDefs.NIGHTS.Length;
-            PlayerPrefs.SetInt("tof_unlocked", n - 1);
-            for (int i = 0; i < n; i++)
-            {
-                PlayerPrefs.SetInt("tof_stars_" + i, Mathf.Max(3, Stars(i)));
-                PlayerPrefs.SetInt("tof_best_" + i, Mathf.Max(11, BestCandies(i)));
-            }
-            PlayerPrefs.SetInt("tof_coins", Mathf.Max(Coins, n * 11));   // 每夜剩 11 颗换来的糖果币
-            PlayerPrefs.SetInt("tut.done", 1);
-            PlayerPrefs.SetInt("tof_preset", PresetVer);
-            PlayerPrefs.Save();
-            Debug.Log("[TOF] 已套用通关存档：十二夜全部三星");
-        }
         public static int Stars(int night) => PlayerPrefs.GetInt("tof_stars_" + night, 0);
         public static int BestCandies(int night) => PlayerPrefs.GetInt("tof_best_" + night, 0);
         public static int Coins { get => PlayerPrefs.GetInt("tof_coins", 0); set { PlayerPrefs.SetInt("tof_coins", Mathf.Max(0, value)); PlayerPrefs.Save(); } }

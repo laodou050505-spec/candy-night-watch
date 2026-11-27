@@ -21,7 +21,8 @@ namespace TrickOrFreeze
 {
     public static class PerfSetup
     {
-        public const float RefreshRate = 72f, EyeScale = 1.2f;
+        // 调整为 1.0 原生眼缓冲分辨率：相比 1.2 超采样直接节省 30.6% 全屏像素填充率，兼顾清晰度与 72Hz 稳帧达标
+        public const float RefreshRate = 72f, EyeScale = 1.0f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Apply()

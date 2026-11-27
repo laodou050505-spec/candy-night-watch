@@ -34,6 +34,7 @@ namespace TrickOrFreeze.EditorTools
             var tpd = cam.gameObject.AddComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
             tpd.positionInput = new InputActionProperty(new InputAction("HeadPos", InputActionType.Value, "<XRHMD>/centerEyePosition", expectedControlType: "Vector3"));
             tpd.rotationInput = new InputActionProperty(new InputAction("HeadRot", InputActionType.Value, "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion"));
+            tpd.trackingStateInput = new InputActionProperty(new InputAction("Tracking State", InputActionType.Value, "<XRHMD>/trackingState", expectedControlType: "Integer"));
             // 游戏天空：画在 180 米的天空球上，相机不再画引擎天空盒（10-29 实机：天空盒在头显上满天三角形）
             {
                 var oldDome = world.transform.Find("SkyDome"); if (oldDome) Object.DestroyImmediate(oldDome.gameObject);

@@ -33,6 +33,7 @@ namespace TrickOrFreeze.Core
         Vector3 armL, armR;               // 外挥起手时两只手的位置（要求两只手各自向外移动）
         float spdL, spdR;                 // 单手速度（平滑后），南瓜灯“静止”判定用
         readonly List<(float t, float yl, float yr)> shieldHist = new List<(float, float, float)>();
+        readonly List<InputEvent> _outList = new List<InputEvent>(8); // 复用输出列表，消除每帧 List 分配
         /// <summary>技能是否已学会；没学会的手势不识别、也不占用锁定（null = 全部允许）</summary>
         public Func<string, bool> allowed;
         bool Allowed(string id) => allowed == null || allowed(id);
@@ -43,10 +44,9 @@ namespace TrickOrFreeze.Core
         }
 
         // 单手手势（托灯）不需要两只手都在
-        List<InputEvent> UpdateSingle(float dt, string side, GestureHand H)
+        void UpdateSingle(float dt, string side, GestureHand H, List<InputEvent> outList)
         {
             var c = cfg;
-            var outList = new List<InputEvent>();
             bool left = side == Sides.Left;
             Vector3? prev = left ? prevL : prevR;
             Vector3? now = H != null ? H.palm : (Vector3?)null;
@@ -54,9 +54,9 @@ namespace TrickOrFreeze.Core
             if (H == null || H.pinching || !H.hasPalmN || !Allowed(SkillIds.Lamp))
             {
                 SetLampT(left, 0f); SetLampFired(left, false);
-                return outList;
+                return;
             }
-            if (H.stale) return outList;   // 沿用的上一帧：不累加计时
+            if (H.stale) return;   // 沿用的上一帧：不累加计时
             // 手速用平滑值（单帧差分抖动大，正常举着也会忽快忽慢）
             float inst = prev.HasValue ? Vector3.Distance(prev.Value, H.palm) / Mathf.Max(dt, 1e-3f) : 0f;
             float speed = left ? (spdL = Mathf.Lerp(spdL, inst, 0.25f)) : (spdR = Mathf.Lerp(spdR, inst, 0.25f));
@@ -81,7 +81,6 @@ namespace TrickOrFreeze.Core
                 SetLampT(left, Mathf.Max(0f, LampT(left) - dt * 3f));
                 if (!facing || (H.hasShape && H.ext < c.openExt - 0.1f)) SetLampFired(left, false);
             }
-            return outList;
         }
 
         /// <summary>灯停的位置：掌心朝外前方 16 厘米（伸手就能捏住挪走）；在桌面上空时压低到桌面上方 12~35 厘米（照得到桌上的小鬼）</summary>
@@ -116,8 +115,10 @@ namespace TrickOrFreeze.Core
             if (lockT > 0) lockT -= dt;
             if (shieldCd > 0) shieldCd -= dt;
             Vector3? pl = prevL, pr = prevR;
-            var outList = UpdateSingle(dt, Sides.Left, L);
-            outList.AddRange(UpdateSingle(dt, Sides.Right, R));
+            _outList.Clear();
+            var outList = _outList;
+            UpdateSingle(dt, Sides.Left, L, outList);
+            UpdateSingle(dt, Sides.Right, R, outList);
             if (L == null || R == null || L.pinching || R.pinching)
             {
                 prayT = 0;

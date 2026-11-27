@@ -479,12 +479,12 @@ namespace TrickOrFreeze.View
 
         readonly Matrix4x4[] curM = new Matrix4x4[BONES];
         readonly float[] curLen = new float[BONES];
+        readonly Vector3[] Jk = new Vector3[HandJoints.Count]; // 复用数组，消除每帧双倍数组 GC
 
         void Pose(float k)
         {
             var wrist = J[HandJoints.Wrist];
             // 消失/出现时整只手缩向手腕
-            var Jk = new Vector3[HandJoints.Count];
             for (int i = 0; i < Jk.Length; i++) Jk[i] = Vector3.LerpUnclamped(wrist, J[i], k);
             if ((Jk[HandJoints.MiddleProx] - wrist).sqrMagnitude < 1e-8f) return;
             BoneFrames(Jk, curM, curLen);

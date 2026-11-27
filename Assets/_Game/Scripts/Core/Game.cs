@@ -293,6 +293,9 @@ namespace TrickOrFreeze.Core
             return new Vector3(t.pos.x, t.pos.y + k.height * 0.5f, t.pos.z);
         }
 
+        static readonly InputFrame EmptyInput = new InputFrame();
+        static readonly List<InputEvent> EmptyEvents = new List<InputEvent>();
+
         // ---------- 主循环 ----------
         // dt 用 double：时间轴（time/clock）按 double 累加，与 JS 逐位一致；逐帧状态（残留、速度等）用 float
         public List<GameEvent> Update(double dt, InputFrame input)
@@ -305,14 +308,14 @@ namespace TrickOrFreeze.Core
             if (pending == events) { pending = evPool[evPoolI]; evPoolI = (evPoolI + 1) % evPool.Length; }
             pending.Clear();
             inUpdate = true;
-            try { Step(dt, input ?? new InputFrame()); } finally { inUpdate = false; }
+            try { Step(dt, input ?? EmptyInput); } finally { inUpdate = false; }
             return events;
         }
 
         void Step(double dt, InputFrame input)
         {
             double dtD = dt;
-            var evs = input.events ?? new List<InputEvent>();
+            var evs = input.events ?? EmptyEvents;
 
             if (phase == Phases.Title || phase == Phases.Result)
             {

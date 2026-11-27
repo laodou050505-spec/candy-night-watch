@@ -40,12 +40,15 @@ namespace TrickOrFreeze
             {
                 retry -= dt;
                 if (retry > 0) return;
-                retry = 1f;
+                retry = 0.25f;
                 SubsystemManager.GetSubsystems(subs);
+                if (subs.Count == 0) return; // XRInputSubsystem 尚未就绪时继续重试，避免首帧永久跳过 Floor 原点设置
                 foreach (var s in subs)
                 {
+                    if (s == null) continue;
                     if (s.GetTrackingOriginMode() != TrackingOriginModeFlags.Floor && (s.GetSupportedTrackingOriginModes() & TrackingOriginModeFlags.Floor) != 0)
                         s.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor);
+                    s.trackingOriginUpdated -= OnOriginUpdated;
                     s.trackingOriginUpdated += OnOriginUpdated;
                 }
                 floorDone = true;

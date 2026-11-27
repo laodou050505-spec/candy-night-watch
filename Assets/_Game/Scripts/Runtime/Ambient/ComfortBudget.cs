@@ -32,7 +32,45 @@ namespace TrickOrFreeze.Ambient
                 fl.count = Mathf.Min(fl.count, near ? NearBatsMax : FarBatsMax);
                 fl.speed *= 0.6f;
             }
-            if (Application.platform == RuntimePlatform.Android) BudgetLights();
+            // 全平台统一启用点光预算（保留离座位 7 米内最近的 8 盏实时点光，远景灯由自发光呈现），保证 PC 与头显性能一致
+            BudgetLights();
+            // 对所有实例都处于 7.2m 外（ToonLit 描边已在 7.0m 完全淡出）的远景专用材质关闭 SRPDefaultUnlit 描边 Pass，消除无用顶点和 discard
+            DisableFarOutlinePasses();
+        }
+
+        static void DisableFarOutlinePasses()
+        {
+            var seat = new Vector3(0f, 1.15f, 0f);
+            var matMinDist = new Dictionary<Material, float>();
+            var renderers = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (!r || IsCover(r.transform)) continue;
+                var b = r.bounds;
+                var closest = b.ClosestPoint(seat);
+                float dist = Vector3.Distance(closest, seat);
+                var mats = r.sharedMaterials;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    var mat = mats[m];
+                    if (!mat || !mat.shader || mat.shader.name != "TrickOrFreeze/ToonLit") continue;
+                    if (!matMinDist.TryGetValue(mat, out float prev) || dist < prev)
+                        matMinDist[mat] = dist;
+                }
+            }
+            int disabled = 0;
+            foreach (var kv in matMinDist)
+            {
+                // 仅当材质所有实例都在 7.2m 以外（或 _OutlineWidth 已经为 0）时禁用描边 Pass，确保画面一像素不差
+                bool zeroWidth = kv.Key.HasProperty("_OutlineWidth") && kv.Key.GetFloat("_OutlineWidth") <= 0.00001f;
+                if (kv.Value > 7.2f || zeroWidth)
+                {
+                    kv.Key.SetShaderPassEnabled("SRPDefaultUnlit", false);
+                    disabled++;
+                }
+            }
+            if (disabled > 0) Debug.Log($"[ComfortBudget] 已关闭 {disabled}/{matMinDist.Count} 个远景/无描边材质的无效 Outline Pass");
         }
 
         static void BudgetLights()

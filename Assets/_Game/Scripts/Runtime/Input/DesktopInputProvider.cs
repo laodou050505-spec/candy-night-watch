@@ -19,6 +19,11 @@ namespace TrickOrFreeze.Input
         float lift;
         bool down, both, pendingStart, pendingEnd;
         readonly InputFrame frame = new InputFrame();
+        // 复用热路径输入对象，消除桌面运行时的每帧 GC 分配
+        readonly HandInput _handR = new HandInput { side = Sides.Right, tracked = true, hasPoint = true };
+        readonly HandInput _handL = new HandInput { side = Sides.Left };
+        readonly HeadPose _headPose = new HeadPose();
+        readonly GazeRay _gazeRay = new GazeRay { valid = true, source = GazeSources.Mouse };
         public InputFrame Frame => frame;
         public bool IsXR => false;
 
@@ -64,17 +69,22 @@ namespace TrickOrFreeze.Input
             bool leftActive = both && (down || pendingEnd);
             if (pendingStart) { if (both) frame.events.Add(InputEvent.PinchStart(Sides.Left)); frame.events.Add(InputEvent.PinchStart(Sides.Right)); pendingStart = false; }
             if (pendingEnd) { if (both) frame.events.Add(InputEvent.PinchEnd(Sides.Left)); frame.events.Add(InputEvent.PinchEnd(Sides.Right)); pendingEnd = false; both = false; }
-            // 手套：按捏合程度生成整只手的关节，让捏合点正好落在 handPoint 上
+            // 手套：按捏合程度生成整只手的关节，让捏合点正好落在 handPoint 上（复用成员对象，零 GC）
             pinchR = Mathf.MoveTowards(pinchR, down ? 1 : 0, dt * 8);
-            var hr = new HandInput(Sides.Right, handPoint, down) { joints = PoseHand(true, handPoint, pinchR, jointsR) };
-            frame.hands.Add(hr);
+            _handR.point = handPoint; _handR.pinching = down; _handR.tracked = true; _handR.hasPoint = true; _handR.stale = false;
+            _handR.joints = PoseHand(true, handPoint, pinchR, jointsR);
+            frame.hands.Add(_handR);
             bool showL = leftActive || kb.shiftKey.isPressed;
             pinchL = Mathf.MoveTowards(pinchL, leftActive && down ? 1 : 0, dt * 8);
             var lp = handPoint + LeftOffset;
-            frame.hands.Add(new HandInput(Sides.Left, lp, leftActive && down) { tracked = showL, hasPoint = showL, joints = PoseHand(false, lp, pinchL, jointsL) });
+            _handL.point = lp; _handL.pinching = leftActive && down; _handL.tracked = showL; _handL.hasPoint = showL; _handL.stale = false;
+            _handL.joints = PoseHand(false, lp, pinchL, jointsL);
+            frame.hands.Add(_handL);
 
-            frame.head = new HeadPose(ToLocal(cam.transform.position), ToLocalDir(cam.transform.forward));
-            frame.gaze = new GazeRay { origin = o, dir = d, valid = true, source = GazeSources.Mouse };
+            _headPose.pos = ToLocal(cam.transform.position); _headPose.fwd = ToLocalDir(cam.transform.forward);
+            frame.head = _headPose;
+            _gazeRay.origin = o; _gazeRay.dir = d; _gazeRay.valid = true; _gazeRay.source = GazeSources.Mouse;
+            frame.gaze = _gazeRay;
         }
 
         public Vector3 HandWorld(string side) => worldRoot.TransformPoint(side == Sides.Left ? handPoint + LeftOffset : handPoint);

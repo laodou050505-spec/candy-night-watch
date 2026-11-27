@@ -754,13 +754,15 @@ namespace TrickOrFreeze.Core
         }
 
         // ---------- 隔空取物 ----------
+        readonly List<Body> _pulledTmp = new List<Body>(8); // 复用集合，消除每帧 List 分配
+
         void UpdatePulled(InputFrame input, double dt)
         {
             var H = cfg.hand;
-            var items = new List<Body>();
-            foreach (var t in toys) if (t.state == ToyStates.Pulled) items.Add(t);
-            foreach (var c in candies) if (c.state == CandyStates.Pulled) items.Add(c);
-            foreach (var obj in items)
+            _pulledTmp.Clear();
+            foreach (var t in toys) if (t.state == ToyStates.Pulled) _pulledTmp.Add(t);
+            foreach (var c in candies) if (c.state == CandyStates.Pulled) _pulledTmp.Add(c);
+            foreach (var obj in _pulledTmp)
             {
                 var toy = obj as Toy;
                 bool isToy = toy != null;
@@ -806,7 +808,7 @@ namespace TrickOrFreeze.Core
             {
                 if (!Ok(t)) continue;
                 var to = Center(t) - input.head.pos;
-                float angR = Mathf.Atan2(Mathf.Max(t.Kind.height, t.Kind.radius * 2) * 0.6f, to.magnitude) * Mathf.Rad2Deg;
+                float angR = Mathf.Min(3f, Mathf.Atan2(Mathf.Max(t.Kind.height, t.Kind.radius * 2) * 0.6f, to.magnitude) * Mathf.Rad2Deg);
                 float a = Vec.AngleDeg(dir, to) - angR;
                 if (a < bestA) { bestA = a; best = t; }
             }

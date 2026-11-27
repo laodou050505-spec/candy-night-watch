@@ -41,6 +41,7 @@ Shader "TrickOrFreeze/CoverSky"
             float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             half4 frag(V i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 d = normalize(i.wp - GetCameraPositionWS());
                 float y = d.y;
                 half3 c = lerp(_Mid.rgb, _Top.rgb, smoothstep(0.05, 0.75, y));

@@ -42,6 +42,7 @@ Shader "TrickOrFreeze/CoverVignette"
             }
             half4 frag(V i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 d = normalize(i.wp - GetCameraPositionWS());
                 float3 f = normalize(float3(_Forward.x, 0, _Forward.z));
                 // 只按水平方位角算（抬头低头不会忽明忽暗）

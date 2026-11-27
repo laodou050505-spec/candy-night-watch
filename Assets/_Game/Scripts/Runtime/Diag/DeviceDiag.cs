@@ -30,7 +30,8 @@ namespace TrickOrFreeze.Diag
         static void Boot()
         {
             Stage("5 场景已加载");
-            if (Application.isEditor || Application.platform != RuntimePlatform.Android) return;
+            // 仅在 Android Debug Build 启用定时磁盘诊断，避免 Release 包每 5 秒同步写文件卡主线程
+            if (!Debug.isDebugBuild || Application.isEditor || Application.platform != RuntimePlatform.Android) return;
             var go = new GameObject("__DeviceDiag");
             DontDestroyOnLoad(go);
             go.AddComponent<DeviceDiag>();

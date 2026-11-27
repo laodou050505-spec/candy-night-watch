@@ -42,6 +42,8 @@ namespace TrickOrFreeze
         readonly List<int> _deadList = new List<int>();
         // 10-31 LampView 缓存，避免每帧 GetComponent
         readonly Dictionary<int, LampView> _lampViews = new Dictionary<int, LampView>();
+        static readonly InputFrame EmptyFrame = new InputFrame();
+        Camera _mainCam;
         Transform actorsRoot;
 
         void Awake()
@@ -144,7 +146,7 @@ namespace TrickOrFreeze
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             input?.Tick(dt);
-            var frame = input?.Frame ?? new InputFrame();
+            var frame = input?.Frame ?? EmptyFrame;
             GateSkills(frame);
             // 菜单阶段：规则层不跑（标题页的“捏合开始”由 UI 处理）
             if (game.phase == Phases.Playing && !paused)
@@ -156,18 +158,24 @@ namespace TrickOrFreeze
         }
 
         /// <summary>
-        /// 这一关没有的手势技能（10-30 用户：前面关卡里还没学的、回头重玩前面的关也一样）：手势事件直接丢掉，
-        /// 手套也不亮南瓜灯的蓄力光——看起来就像没这回事，不会让人以为触发了什么。菜单和封面里一律不认手势技能。
+        /// 这一关没有的手势技能：手势事件直接丢掉，手套也不亮南瓜灯的蓄力光。菜单和封面里一律不认手势技能。
         /// </summary>
         void GateSkills(InputFrame frame)
         {
             bool playing = game.phase == Phases.Playing;
-            // 10-31 用局部变量捕获避免 lambda 闭包每帧分配
-            bool playingLocal = playing;
             var skills = game.skills;
-            if (frame.events != null) frame.events.RemoveAll(e => e.type == InputEventTypes.Skill && (!playingLocal || e.id == null || !skills.ContainsKey(e.id)));
+            // 倒序遍历移除，彻底消除 RemoveAll 捕获局部变量产生的每帧闭包 GC
+            if (frame.events != null)
+            {
+                for (int i = frame.events.Count - 1; i >= 0; i--)
+                {
+                    var e = frame.events[i];
+                    if (e.type == InputEventTypes.Skill && (!playing || e.id == null || !skills.ContainsKey(e.id)))
+                        frame.events.RemoveAt(i);
+                }
+            }
             if (frame.hands != null && !(playing && skills.ContainsKey(SkillIds.Lamp)))
-                foreach (var h in frame.hands) if (h != null) h.lampK = 0;
+                for (int i = 0; i < frame.hands.Count; i++) if (frame.hands[i] != null) frame.hands[i].lampK = 0;
         }
 
         // 10-31 应用焦点/后台状态：游戏中自动打开暂停菜单；AudioListener 跟着暂停
@@ -261,9 +269,10 @@ namespace TrickOrFreeze
             {
                 _aliveSet.Add(l.id);
                 if (!lamps.TryGetValue(l.id, out var tr)) { tr = Instantiate(lampPrefab, actorsRoot).transform; tr.localPosition = l.from; lamps[l.id] = tr; }
-                // 10-31 LampView 缓存，避免每帧 GetComponent
+                // 10-31 LampView 缓存，避免每帧 GetComponent；缓存 Camera.main
+                if (!_mainCam) _mainCam = Camera.main;
                 if (!_lampViews.TryGetValue(l.id, out var lv) || !lv) _lampViews[l.id] = lv = tr.GetComponent<LampView>();
-                if (lv) lv.Sync(l, dt, Camera.main);
+                if (lv) lv.Sync(l, dt, _mainCam);
                 else tr.localPosition = l.pos;
             }
             RemoveMissing(lamps, _aliveSet);

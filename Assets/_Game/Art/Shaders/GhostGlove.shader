@@ -45,10 +45,10 @@ Shader "TrickOrFreeze/GhostGlove"
                 half4 _Color, _Rim, _EmissionColor; half _Alpha, _Fade;
             CBUFFER_END
             struct A { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct V { float4 positionCS : SV_POSITION; float3 n : TEXCOORD0; float3 wp : TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
+            struct V { float4 positionCS : SV_POSITION; float3 n : TEXCOORD0; float3 wp : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
             V vert(A i)
             {
-                V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.wp = TransformObjectToWorld(i.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.wp);
                 o.n = TransformObjectToWorldNormal(i.normalOS);
@@ -56,6 +56,8 @@ Shader "TrickOrFreeze/GhostGlove"
             }
             half4 frag(V i) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(i);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 v = normalize(GetWorldSpaceViewDir(i.wp));
                 float f = 1 - saturate(dot(normalize(i.n), v));
                 f = f * f;

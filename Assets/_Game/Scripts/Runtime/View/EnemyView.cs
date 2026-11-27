@@ -45,6 +45,8 @@ namespace TrickOrFreeze.View
         Vector3 heldPrev; Vector2 swing, swingVel;
         Transform carry; SpriteRenderer badge; float badgeBase, badgeY, badgeK;
         Vector3 carryPos;        // 捧糖的位置（身前、胸口以下）
+        static Camera _cachedCam;
+        static Camera MainCam => _cachedCam ? _cachedCam : (_cachedCam = Camera.main);
 
         /// <summary>两只捧糖的小手：从身体两侧伸到糖的两边，颜色按敌人种类</summary>
         public void Init(Toy t, GameObject prefab, Material dizzyMat, Material trailMat, GameObject candyPrefab = null, Sprite candyIcon = null)
@@ -255,9 +257,9 @@ namespace TrickOrFreeze.View
             bool frozenNow = t.frozen && t.state != ToyStates.Held;
             float targetYaw = t.yaw * Mathf.Rad2Deg;   // 上藤下藤都面朝行进方向（藤是坡道，不是竖梯）
             bool heldNow = t.state == ToyStates.Held || t.state == ToyStates.Pulled;
-            if (heldNow && Camera.main)
+            if (heldNow && MainCam)
             {
-                var toCam = transform.parent.InverseTransformPoint(Camera.main.transform.position) - t.pos;
+                var toCam = transform.parent.InverseTransformPoint(MainCam.transform.position) - t.pos;
                 if (toCam.x * toCam.x + toCam.z * toCam.z > 1e-4f) targetYaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg;
             }
             if (!yawInit) { yawDeg = targetYaw; yawInit = true; }
@@ -434,7 +436,7 @@ namespace TrickOrFreeze.View
                 {
                     var bt = badge.transform;
                     bt.localPosition = new Vector3(0, badgeY + Mathf.Abs(Mathf.Sin(time * 3.2f)) * 0.025f, 0);   // 一下一下地跳
-                    if (Camera.main) bt.rotation = Camera.main.transform.rotation;
+                    if (MainCam) bt.rotation = MainCam.transform.rotation;
                     float more = 1 + 0.15f * Mathf.Min(3, t.candyCount - 1);                                      // 糖越多图标越大
                     bt.localScale = Vector3.one * badgeBase * more * Mathf.SmoothStep(0, 1, badgeK) * (1 + 0.08f * Mathf.Sin(time * 6.4f));
                 }

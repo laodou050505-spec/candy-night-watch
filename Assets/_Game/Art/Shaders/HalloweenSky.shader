@@ -38,8 +38,9 @@ Shader "TrickOrFreeze/HalloweenSky"
     }
     SubShader
     {
-        Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" "RenderPipeline"="UniversalPipeline" }
-        Cull Off ZWrite Off
+        // 优化：排在不透明几何体之后（Geometry+500）配合 ZTest LEqual，让硬件 Early-Z 直接剔除被桌面/花园/建筑遮挡的天空像素
+        Tags { "Queue"="Geometry+500" "RenderType"="Background" "PreviewType"="Skybox" "RenderPipeline"="UniversalPipeline" }
+        Cull Off ZWrite Off ZTest LEqual
         Pass
         {
             HLSLPROGRAM
@@ -93,6 +94,7 @@ Shader "TrickOrFreeze/HalloweenSky"
 
             half4 frag(V i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 d = normalize(i.d - GetCameraPositionWS());
                 float h = d.y;
                 // 渐变
@@ -112,12 +114,15 @@ Shader "TrickOrFreeze/HalloweenSky"
                 float tw = 0.6 + 0.4 * sin(_Time.y * (1.5 + r * 3.0) + r * 40.0);
                 col += star * tw * _StarBright * saturate(h * 3) * (1 - _Dawn);
 
-                // 极光：两条缓慢起伏的光带
-                float ax = uv.x * 6.2831853;
-                float band1 = exp(-pow((h - 0.42 - 0.08 * sin(ax * 2.0 + _Time.y * 0.07) - 0.04 * vnoise(float2(uv.x * 30, _Time.y * 0.1))) * 9.0, 2));
-                float band2 = exp(-pow((h - 0.58 - 0.06 * sin(ax * 3.0 - _Time.y * 0.05)) * 11.0, 2));
-                float curtain = 0.55 + 0.45 * vnoise(float2(uv.x * 80, h * 6 + _Time.y * 0.2));
-                col += (_AuroraA.rgb * band1 + _AuroraB.rgb * band2 * 0.8) * curtain * _AuroraStrength * (1 - _Dawn * 0.8);
+                // 极光：两条缓慢起伏的光带（强度为 0 时直接跳过，节省无用噪声计算）
+                if (_AuroraStrength > 0.001)
+                {
+                    float ax = uv.x * 6.2831853;
+                    float band1 = exp(-pow((h - 0.42 - 0.08 * sin(ax * 2.0 + _Time.y * 0.07) - 0.04 * vnoise(float2(uv.x * 30, _Time.y * 0.1))) * 9.0, 2));
+                    float band2 = exp(-pow((h - 0.58 - 0.06 * sin(ax * 3.0 - _Time.y * 0.05)) * 11.0, 2));
+                    float curtain = 0.55 + 0.45 * vnoise(float2(uv.x * 80, h * 6 + _Time.y * 0.2));
+                    col += (_AuroraA.rgb * band1 + _AuroraB.rgb * band2 * 0.8) * curtain * _AuroraStrength * (1 - _Dawn * 0.8);
+                }
 
                 // 月晕
                 float md = saturate(dot(d, normalize(_MoonDir.xyz)));
@@ -178,24 +183,30 @@ Shader "TrickOrFreeze/HalloweenSky"
                     float flick = 0.75 + 0.25 * vnoise(float2(au * 1400, t * 1.7));
                     col += _WindowCol.rgb * m.b * flick * 1.4 * nt;
                 }
-                // 绕城堡塔楼飞的蝙蝠
-                [unroll] for (int k = 0; k < 7; k++)
+                // 绕城堡塔楼飞的蝙蝠（仅在城堡塔楼局部包围角内计算，其余天空像素直接跳过）
+                if (abs(daC) < 0.22 && h > 0.20 && h < 0.44)
                 {
-                    float pk = t * (0.11 + 0.015 * k) + k * 0.9;
-                    float2 c = float2(0.075 * cos(pk) + 0.02 * sin(pk * 2.3 + k) + 0.012, 0.31 + 0.045 * sin(pk * 1.3 + k * 1.7) + 0.012 * cos(t * 0.9 + k));
-                    float sz = 0.0045 + 0.0015 * hash21(float2(k, 9));
-                    float2 q = float2(daC - c.x, h - c.y) / sz;
-                    if (dot(q, q) < 2.5) col = lerp(col, _NearSil.rgb * 0.8, batMask(q, sin(t * (11 + k) + k * 2)) * nt);
+                    [unroll] for (int k = 0; k < 7; k++)
+                    {
+                        float pk = t * (0.11 + 0.015 * k) + k * 0.9;
+                        float2 c = float2(0.075 * cos(pk) + 0.02 * sin(pk * 2.3 + k) + 0.012, 0.31 + 0.045 * sin(pk * 1.3 + k * 1.7) + 0.012 * cos(t * 0.9 + k));
+                        float sz = 0.0045 + 0.0015 * hash21(float2(k, 9));
+                        float2 q = float2(daC - c.x, h - c.y) / sz;
+                        if (dot(q, q) < 2.5) col = lerp(col, _NearSil.rgb * 0.8, batMask(q, sin(t * (11 + k) + k * 2)) * nt);
+                    }
                 }
-                // 山坡上的鬼火：几团青绿光点慢慢漂、忽明忽暗
-                [unroll] for (int w = 0; w < 8; w++)
+                // 山坡上的鬼火：几团青绿光点慢慢漂、忽明忽暗（仅在地平线附近窄带计算）
+                if (h > -0.04 && h < 0.08)
                 {
-                    float wu = hash21(float2(w, 4.2)) + 0.004 * sin(t * 0.13 + w);
-                    float wh = 0.004 + 0.012 * hash21(float2(w, 7.7)) + 0.004 * sin(t * 0.7 + w * 2.1);
-                    float dw = (frac(au - wu + 0.5) - 0.5) * 6.2831853;
-                    float r2 = dw * dw + (h - wh) * (h - wh);
-                    float pulse = 0.55 + 0.45 * sin(t * (1.3 + 0.2 * w) + w);
-                    col += _WispCol.rgb * (exp(-r2 / 0.0000035) * 1.2 + exp(-r2 / 0.00006) * 0.18) * pulse * nt;
+                    [unroll] for (int w = 0; w < 8; w++)
+                    {
+                        float wu = hash21(float2(w, 4.2)) + 0.004 * sin(t * 0.13 + w);
+                        float wh = 0.004 + 0.012 * hash21(float2(w, 7.7)) + 0.004 * sin(t * 0.7 + w * 2.1);
+                        float dw = (frac(au - wu + 0.5) - 0.5) * 6.2831853;
+                        float r2 = dw * dw + (h - wh) * (h - wh);
+                        float pulse = 0.55 + 0.45 * sin(t * (1.3 + 0.2 * w) + w);
+                        col += _WispCol.rgb * (exp(-r2 / 0.0000035) * 1.2 + exp(-r2 / 0.00006) * 0.18) * pulse * nt;
+                    }
                 }
                 // 流星：约 14 秒一颗，划过高空
                 {

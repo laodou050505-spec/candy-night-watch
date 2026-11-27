@@ -12,29 +12,35 @@ namespace TrickOrFreeze.Ambient
 
         void Start() => Build();
 
+        static Material _sharedMat;
+
         /// <summary>生成各区域的雾粒子（编辑器截图时也可手动调用后 Simulate 预览）</summary>
         public void Build()
         {
-            var tex = new Texture2D(64, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < 64; y++)
-                for (int x = 0; x < 64; x++)
-                {
-                    float u = (x + 0.5f) / 32 - 1, v = (y + 0.5f) / 32 - 1;
-                    float a = Mathf.Clamp01(1 - Mathf.Sqrt(u * u + v * v)); a = a * a * (3 - 2 * a);
-                    tex.SetPixel(x, y, new Color(1, 1, 1, a));
-                }
-            tex.Apply();
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            var mat = new Material(sh);
-            mat.SetTexture("_BaseMap", tex);
-            mat.SetFloat("_Surface", 1); mat.SetFloat("_Blend", 0);
-            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetFloat("_ZWrite", 0);
-            mat.SetOverrideTag("RenderType", "Transparent");
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.EnableKeyword("_SOFTPARTICLES_ON");
-            mat.renderQueue = 3000;
+            if (!_sharedMat)
+            {
+                var tex = new Texture2D(64, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                    {
+                        float u = (x + 0.5f) / 32 - 1, v = (y + 0.5f) / 32 - 1;
+                        float a = Mathf.Clamp01(1 - Mathf.Sqrt(u * u + v * v)); a = a * a * (3 - 2 * a);
+                        tex.SetPixel(x, y, new Color(1, 1, 1, a));
+                    }
+                tex.Apply(false, true); // 上传 GPU 后释放 CPU 侧副本
+                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                _sharedMat = new Material(sh);
+                _sharedMat.SetTexture("_BaseMap", tex);
+                _sharedMat.SetFloat("_Surface", 1); _sharedMat.SetFloat("_Blend", 0);
+                _sharedMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                _sharedMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                _sharedMat.SetFloat("_ZWrite", 0);
+                _sharedMat.SetOverrideTag("RenderType", "Transparent");
+                _sharedMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                // 移除无效的 _SOFTPARTICLES_ON（移动端未开深度贴图，开启只会徒增片元开销）
+                _sharedMat.renderQueue = 3000;
+            }
+            var mat = _sharedMat;
             foreach (var z in zones)
             {
                 var go = new GameObject("Mist");

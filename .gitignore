@@ -15,6 +15,9 @@
 *.jks
 keystore_pass.txt
 
+# 本地 PICO SDK 副本（不入库）
+/PICO-SDK/
+
 # 美术源文件（体积大，打开工程不需要）
 /ArtSource/
 
@@ -45,3 +48,6 @@ sysinfo.txt
 .DS_Store
 __pycache__/
 *.pyc
+
+# Unity 6 生成的解决方案文件
+*.slnx

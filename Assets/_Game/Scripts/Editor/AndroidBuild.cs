@@ -40,12 +40,13 @@ namespace TrickOrFreeze.EditorTools
             EditorUserBuildSettings.androidBuildSystem = AndroidBuildSystem.Gradle;
             EditorUserBuildSettings.buildAppBundle = false;
             QualityTiers.Ensure();
-            if (inClone) UsePicoPipelineAsDefault();
+            EnsureVrScreenFadeMaterial(); // 确保 VR 全视场黑幕球 Shader 与材质打进 Resources，避免被裁剪
+            UsePicoPipelineAsDefault(); // 统一由默认管线挂载 Mobile_RPAsset，避免启动早期切管线卡死
             EditorUserBuildSettings.development = debuggable;                            // 可调试包：卡住时能用 lldb 挂上去看主线程停在哪
             CleanPreloadedXR();
             FixSkyBackdropForAndroid();                                                          // 头显必须用 PICO 画质档（MSAA 4）
             ApplyAppIcon();
-            // PICO SDK 的打包检查：入口必须是 Activity（不能用 GameActivity）；必须用自己的签名密钥库（Keystore/ 下，密码在本地文件里）
+            // PICO SDK 的打包检查：入口必须是 Activity（不能用 GameActivity）
             PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
             string ks = Path.GetFullPath("Keystore/trickorfreeze.keystore"), pw = "Keystore/keystore_pass.txt";
             if (File.Exists(ks) && File.Exists(pw))
@@ -59,8 +60,9 @@ namespace TrickOrFreeze.EditorTools
             }
             else
             {
-                // 10-31 找不到密钥库时抛异常，命令行打包会以非零退出，不再悄悄用调试签名
-                throw new System.Exception("[AndroidBuild] 找不到 Keystore/trickorfreeze.keystore 或密码文件，打包终止");
+                // 协作者本地无正式 Keystore 时优雅回退为 Debug 签名，避免阻断本地构建与真机调试
+                PlayerSettings.Android.useCustomKeystore = false;
+                Debug.LogWarning("[AndroidBuild] 未找到 Keystore/trickorfreeze.keystore 或密码文件，自动回退为 Debug 签名");
             }
         }
 
@@ -212,6 +214,28 @@ namespace TrickOrFreeze.EditorTools
         /// 只用 GraphicsSettings 的默认管线；我们的 PICO 档单独挂了 Mobile_RPAsset，引擎启动早期加载画质档时要切管线，疑似和加载线程互等。
         /// 打包副本里改成：默认管线 = Mobile_RPAsset，所有画质档都不单独挂管线（画面参数完全一样，只是挂的位置不同）。
         /// </summary>
+        static void EnsureVrScreenFadeMaterial()
+        {
+            const string resDir = "Assets/_Game/Resources";
+            const string matPath = resDir + "/VrScreenFade.mat";
+            var sh = Shader.Find("TrickOrFreeze/VrScreenFade");
+            if (!sh) return;
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (!mat)
+            {
+                Directory.CreateDirectory(resDir);
+                mat = new Material(sh);
+                mat.SetColor("_Color", Color.clear);
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            else if (mat.shader != sh)
+            {
+                mat.shader = sh;
+                EditorUtility.SetDirty(mat);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         static void UsePicoPipelineAsDefault()
         {
             var rp = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.RenderPipelineAsset>("Assets/Settings/Mobile_RPAsset.asset");

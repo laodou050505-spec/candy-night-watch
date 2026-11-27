@@ -40,26 +40,28 @@ Shader "TrickOrFreeze/CloudSea"
             float puff(float2 p) { float n = fbm(p); return pow(saturate(n * 1.35 - 0.15), 0.7); }
 
             struct A { float4 p : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; float h : TEXCOORD1; half fog : TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
+            struct V { float4 p : SV_POSITION; float3 w : TEXCOORD0; float3 n : TEXCOORD1; float h : TEXCOORD2; half fog : TEXCOORD3; UNITY_VERTEX_OUTPUT_STEREO };
             V vert(A i)
             {
                 V o; UNITY_SETUP_INSTANCE_ID(i); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 float3 w = TransformObjectToWorld(i.p.xyz);
                 float2 q = w.xz * _Scale + float2(_Time.y * _Speed, _Time.y * _Speed * 0.6);
                 float h = puff(q);
+                // 将云海低频波浪法线移至顶点阶段计算并插值，彻底消除片元阶段 16 次噪声采样
+                float e = 0.6;
+                float hx = puff(q + float2(e * _Scale, 0)) - h;
+                float hz = puff(q + float2(0, e * _Scale)) - h;
                 w.y += h * _Height;
                 o.w = w; o.h = h;
+                o.n = normalize(float3(-hx * _Height * 1.6, e * 2.0, -hz * _Height * 1.6));
                 o.p = TransformWorldToHClip(w);
                 o.fog = ComputeFogFactor(o.p.z);
                 return o;
             }
             half4 frag(V i) : SV_Target
             {
-                float2 q = i.w.xz * _Scale + float2(_Time.y * _Speed, _Time.y * _Speed * 0.6);
-                float e = 0.6;
-                float hx = puff(q + float2(e * _Scale, 0)) - puff(q - float2(e * _Scale, 0));
-                float hz = puff(q + float2(0, e * _Scale)) - puff(q - float2(0, e * _Scale));
-                float3 n = normalize(float3(-hx * _Height * 0.8, 1.0 * e * 2, -hz * _Height * 0.8));
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                float3 n = normalize(i.n);
                 Light L = GetMainLight();
                 half ndl = saturate(dot(n, L.direction) * 0.5 + 0.5);
                 half k = smoothstep(0.35, 0.65, ndl) * 0.6 + i.h * 0.4;
